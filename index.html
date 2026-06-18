@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Range Energy — Fleet Impact Calculator (v2 rev3)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Inter:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;background:#f3f3f3;color:#191919;min-height:100vh}
+a{color:inherit}
+
+/* ---- top nav (mirrors website) ---- */
+.top-nav{display:flex;align-items:center;justify-content:space-between;gap:32px;
+  padding:26px 100px 0;max-width:1500px;margin:0 auto}
+.brand-img{height:40px;width:auto;object-fit:contain;display:block}
+.nav-links{display:flex;align-items:center;gap:30px;flex-wrap:nowrap}
+.nav-link{font-size:16px;font-weight:400;color:#000;text-decoration:none;white-space:nowrap}
+.nav-cta{border:none;background:rgba(134,227,166,0.25);border-radius:999px;padding:14px 24px;
+  font-size:16px;color:#000;cursor:pointer;white-space:nowrap;transition:background .3s ease}
+.nav-cta:hover{background:#86e3a6}
+
+.page{max-width:1500px;margin:0 auto;padding:48px 100px 60px}
+.hero-title{font-family:'Barlow',sans-serif;font-weight:700;color:#191919;
+  font-size:clamp(42px,5vw,60px);line-height:.98;margin-bottom:14px}
+.hero-row{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.hero-row .hero-title{margin-bottom:14px}
+.version-badge{flex-shrink:0;margin-top:10px;font-family:'Inter',system-ui,sans-serif;
+  font-size:12px;font-weight:600;letter-spacing:.04em;color:#21543b;
+  background:rgba(134,227,166,0.25);border:0.5px solid rgba(94,170,152,0.45);
+  border-radius:999px;padding:5px 12px;white-space:nowrap;line-height:1}
+.hero-sub{font-size:clamp(17px,2vw,20px);line-height:1.35;color:#191919;max-width:780px}
+
+/* ---- layout: controls left, results right (like website) ---- */
+.main-layout{display:grid;grid-template-columns:minmax(0,32%) minmax(0,68%);gap:64px;align-items:start;margin-top:56px}
+.col{min-width:0}
+.panel-h2{font-family:'Barlow',sans-serif;font-size:22px;font-weight:700;color:#353831;margin-bottom:16px}
+.hr{border-top:1px solid rgba(117,143,163,0.45);margin-bottom:22px}
+
+/* ---- sliders (website style: thin track, small white thumb) ---- */
+.ctrl{margin-bottom:18px}
+.ctrl-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.ctrl-label{font-family:'Barlow',sans-serif;font-size:14px;font-weight:500;color:#353831}
+.ctrl-val{font-size:16px;font-weight:500;color:#191919}
+input[type=range]{width:100%;height:6px;border-radius:4px;outline:none;cursor:pointer;-webkit-appearance:none;display:block}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+  background:#fff;cursor:pointer;border:1px solid rgba(117,143,163,0.5);box-shadow:0 1px 2px rgba(0,0,0,0.15)}
+input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:#fff;cursor:pointer;
+  border:1px solid rgba(117,143,163,0.5);box-shadow:0 1px 2px rgba(0,0,0,0.15)}
+.ctrl-ends{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:#353831}
+.ctrl-note{font-size:12px;color:#969696;margin-top:5px}
+
+.derived-box{background:rgba(117,143,163,0.05);padding:15px;margin-top:18px}
+.seg{display:flex;gap:6px;margin:4px 0 2px}
+.seg-btn{flex:1;padding:9px 0;font-family:'Inter',system-ui,sans-serif;font-size:13px;font-weight:500;
+  border:0.5px solid rgba(117,143,163,0.45);background:#fff;color:#646464;cursor:pointer;
+  border-radius:7px;transition:all .15s ease}
+.seg-btn:hover{border-color:#86e3a6;color:#21543b}
+.seg-btn.active{background:#86e3a6;border-color:#86e3a6;color:#191919;font-weight:600}
+.year-inputs{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-top:6px}
+.yi{display:flex;align-items:center;gap:6px}
+.yi label{font-size:11px;color:#646464;width:30px;flex-shrink:0}
+.yi input{flex:1;min-width:0;font-family:'Inter',system-ui,sans-serif;font-size:12px;color:#191919;
+  padding:5px 7px;border:0.5px solid rgba(117,143,163,0.4);border-radius:5px;background:#fff}
+.yi input:focus{outline:none;border-color:#86e3a6}
+.derived-row{font-size:14px;color:#191919;margin-bottom:8px}
+.derived-row:last-child{margin-bottom:0}
+.derived-row strong{color:#191919}
+.pill{margin-left:8px;background:#86e3a6;font-size:12px;padding:2px 6px;display:inline-block}
+.src-note{font-size:12px;color:#191919;margin-top:16px;line-height:1.4}
+.src-note a{color:#353831;text-decoration:underline}
+
+/* ---- metric row (website: 4 cells, first highlighted mint) ---- */
+.metrics-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;
+  border:0.5px solid rgba(117,143,163,0.5);border-bottom:none;border-radius:10px 10px 0 0;
+  overflow:hidden;background:rgba(134,227,166,0.1)}
+.metric{padding:25px}
+.metric--hl{background:#86e3a6}
+.metric--divider{border-left:1px solid rgba(117,143,163,0.22)}
+.metric .m-label{font-family:'Barlow',sans-serif;font-size:16px;font-weight:400;color:#353831;margin-bottom:10px}
+.metric--hl .m-label{color:#191919}
+.metric .m-value{font-family:'Barlow',sans-serif;font-size:clamp(22px,2.6vw,30px);font-weight:600;color:#191919;line-height:1.1}
+.metric .m-sub{font-size:12px;color:#758fa3;margin-top:8px;line-height:1.25}
+.metric--hl .m-sub{color:#353831}
+
+/* ---- ownership / ROI panel ---- */
+.panel{background:#fff;border:0.5px solid rgba(117,143,163,0.5);border-top:none;padding:25px}
+.panel.last{border-radius:0 0 10px 10px}
+.panel-title{font-family:'Barlow',sans-serif;font-size:24px;font-weight:700;color:#353831;margin-bottom:6px}
+.panel-cap{font-size:13px;color:#758fa3;margin-bottom:20px}
+
+.roi-strip{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  border-top:1px solid rgba(117,143,163,0.2);padding-top:18px;margin-top:4px}
+.roi-block .roi-k{font-family:'Barlow',sans-serif;font-size:16px;color:#758fa3;margin-bottom:5px}
+.roi-block .roi-v{font-family:'Barlow',sans-serif;font-size:clamp(30px,4vw,42px);font-weight:600;color:#191919;line-height:1}
+.roi-right{text-align:right}
+
+/* comparison bars (website style) */
+.cbar{margin-bottom:26px}
+.cbar-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.cbar-label{font-family:'Barlow',sans-serif;font-size:18px;font-weight:500;color:#353831}
+.cbar-badge{background:rgba(134,227,166,0.18);font-size:14px;font-weight:500;color:#191919;padding:7px 10px}
+.cbar-line{display:flex;justify-content:space-between;font-size:14px;color:#353831;margin-bottom:8px;gap:12px}
+.cbar-line .v{color:#191919}
+.track{height:5px;overflow:hidden}
+.track.base{background:rgba(209,98,75,0.25)}
+.track.range{background:rgba(134,227,166,0.25);margin-bottom:8px}
+.fill-base{height:100%;background:#d1624b}
+.fill-range{height:100%;background:#86e3a6}
+
+.chart-sec{background:#fff;border:0.5px solid rgba(117,143,163,0.5);border-top:none;padding:25px}
+.chart-h{font-family:'Barlow',sans-serif;font-size:20px;font-weight:700;color:#353831;margin-bottom:6px}
+.chart-cap{font-size:13px;color:#758fa3;margin-bottom:16px}
+.legend{display:flex;gap:18px;font-size:13px;color:#646464;margin-bottom:12px;flex-wrap:wrap}
+.leg{display:flex;align-items:center;gap:6px}
+.leg-dot{width:10px;height:10px;border-radius:2px}
+.chart-wrap{position:relative;width:100%}
+
+.impact-section{background:rgba(255,255,255,0.5);border:0.5px solid rgba(117,143,163,0.5);border-top:none;padding:25px}
+.impact-title{font-family:'Barlow',sans-serif;font-size:20px;font-weight:700;color:#353831;margin-bottom:6px}
+.impact-cap{font-size:13px;color:#758fa3;margin-bottom:22px}
+.impact-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.impact-card{background:#fff;border:0.5px solid rgba(117,143,163,0.3);border-radius:10px;padding:16px 12px;text-align:center}
+.impact-icon{font-size:24px;margin-bottom:8px}
+.impact-val{font-family:'Barlow',sans-serif;font-size:clamp(15px,1.8vw,19px);font-weight:700;color:#191919;line-height:1.1;margin-bottom:5px}
+.impact-lbl{font-size:11px;color:#646464;line-height:1.3}
+
+.toggle-btn{padding:8px 18px;font-size:13px;font-weight:500;border:0.5px solid rgba(117,143,163,0.45);
+  border-radius:6px;background:#fff;cursor:pointer;color:#353831;margin:20px 0 14px}
+.toggle-btn:hover{border-color:#86e3a6;color:#21543b}
+.tbl-wrap{display:none;overflow-x:auto;border-radius:10px;border:0.5px solid rgba(117,143,163,0.3)}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th{padding:7px 8px;font-weight:700;font-size:10px;color:#353831;text-align:right;
+  border-bottom:1px solid rgba(117,143,163,0.3);white-space:nowrap;text-transform:uppercase;letter-spacing:.05em;background:#f3f3f3}
+th:first-child,th:nth-child(2),th:nth-child(3){text-align:left}
+td{padding:6px 8px;text-align:right;border-bottom:0.5px solid rgba(117,143,163,0.15);color:#191919}
+td:first-child,td:nth-child(2),td:nth-child(3){text-align:left}
+tr.total-row td{background:rgba(134,227,166,0.1);font-weight:700;border-top:1px solid rgba(117,143,163,0.3)}
+tr:hover td{background:rgba(134,227,166,0.05)}
+
+.disclaimer{font-size:12px;color:#646464;margin-top:22px;text-align:center;font-style:italic;line-height:1.5}
+.method-note{background:rgba(117,143,163,0.06);border:0.5px solid rgba(117,143,163,0.25);border-radius:10px;
+  padding:16px 18px;margin-top:20px;font-size:12.5px;color:#353831;line-height:1.5}
+.method-note b{color:#191919}
+
+@media(max-width:1100px){
+  .top-nav{padding:24px 40px 0;flex-direction:column;align-items:flex-start}
+  .nav-links{width:100%;flex-wrap:wrap;gap:18px 24px}
+  .page{padding:40px 40px 48px}
+  .main-layout{grid-template-columns:1fr;gap:40px}
+  .metrics-row{grid-template-columns:repeat(2,1fr)}
+  .metric--divider{border-left:none}
+  .impact-grid{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:640px){
+  .top-nav{padding:20px 20px 0}.page{padding:28px 20px 36px}
+  .metrics-row{grid-template-columns:1fr}.metric--divider{border-left:none;border-top:1px solid rgba(117,143,163,0.22)}
+  .impact-grid{grid-template-columns:repeat(2,1fr)}
+  .roi-strip{flex-direction:column;align-items:flex-start}.roi-right{text-align:left}
+}
+</style>
+</head>
+<body>
+<nav class="top-nav">
+  <a href="https://www.range.energy" class="brand-link" aria-label="Range Energy home">
+    <img class="brand-img" src="https://cdn.prod.website-files.com/69c7ee86e76364bcdca63008/69c90a3bdadaa8becc341e38_range-logo-secondary-white%201.svg"
+      alt="Range Energy" onerror="this.outerHTML='&lt;span style=\'font-family:Barlow;font-weight:700;font-size:22px;color:#191919\'&gt;RANGE&lt;/span&gt;'">
+  </a>
+  <div class="nav-links">
+    <a href="#" class="nav-link">Calculator</a>
+    <a href="https://www.range.energy/team" class="nav-link">Team</a>
+    <a href="https://www.range.energy/blog" class="nav-link">Blog</a>
+    <a href="https://www.range.energy/careers" class="nav-link">Careers</a>
+    <button type="button" class="nav-cta">Contact Us</button>
+  </div>
+</nav>
+
+<div class="page">
+  <div class="hero-row">
+    <h1 class="hero-title">Range eTrailer Fleet Impact Calculator</h1>
+    <span class="version-badge" id="versionBadge">v2 rev3</span>
+  </div>
+  <p class="hero-sub">Net savings, CO₂ displacement, and investment return across an entire deployed fleet — built on the exact same assumptions as our per-trailer savings calculator.</p>
+
+  <div class="main-layout">
+    <!-- LEFT: controls -->
+    <div class="col controls-column">
+      <h2 class="panel-h2">Your fleet parameters</h2>
+      <div class="hr"></div>
+
+      <div class="ctrl">
+        <div class="ctrl-top"><label class="ctrl-label">Diesel price</label><span class="ctrl-val" id="priceVal">$5.00/gal</span></div>
+        <input type="range" id="priceSlider" min="2.50" max="10.00" step="0.10" value="5.00">
+        <div class="ctrl-ends"><span>$2.50/gal</span><span>$10.00/gal</span></div>
+      </div>
+
+      <div class="ctrl">
+        <div class="ctrl-top"><label class="ctrl-label">Electricity cost</label><span class="ctrl-val" id="elecVal">$0.12/kWh</span></div>
+        <input type="range" id="elecSlider" min="0.05" max="0.35" step="0.01" value="0.12">
+        <div class="ctrl-ends"><span>$0.05/kWh</span><span>$0.35/kWh</span></div>
+      </div>
+
+      <div class="ctrl">
+        <div class="ctrl-top"><label class="ctrl-label">Average daily miles / trailer</label><span class="ctrl-val" id="milesVal">250 mi</span></div>
+        <input type="range" id="milesSlider" min="50" max="500" step="10" value="250">
+        <div class="ctrl-ends"><span>50 mi</span><span>500 mi</span></div>
+      </div>
+
+      <div class="ctrl">
+        <div class="ctrl-top"><label class="ctrl-label">Baseline fuel economy</label><span class="ctrl-val" id="mpgVal">6.0 mpg</span></div>
+        <input type="range" id="mpgSlider" min="4.0" max="10.0" step="0.1" value="6.0">
+        <div class="ctrl-ends"><span>4 mpg</span><span>10 mpg</span></div>
+      </div>
+
+      <div class="ctrl">
+        <div class="ctrl-top"><label class="ctrl-label">TRU operating hours</label><span class="ctrl-val" id="truVal">12 hrs/day</span></div>
+        <input type="range" id="truSlider" min="0" max="24" step="1" value="12">
+        <div class="ctrl-ends"><span>0 (none)</span><span>24 hrs/day</span></div>
+        <div class="ctrl-note" id="truNote">Refrigerated fleet — reefer runs 12 h/day</div>
+      </div>
+
+      <div class="hr" style="margin:22px 0"></div>
+      <h2 class="panel-h2">Fleet rollout</h2>
+
+      <div class="ctrl">
+        <div class="ctrl-top"><label class="ctrl-label">Total trailer kits deployed</label><span class="ctrl-val" id="deployVal">5,000</span></div>
+        <input type="range" id="deploySlider" min="10" max="100000" step="10" value="5000">
+        <div class="ctrl-ends"><span>10</span><span>100,000</span></div>
+        <div class="ctrl-note" id="deployNote">Custom deployment</div>
+      </div>
+
+      <div class="ctrl">
+        <div class="ctrl-top"><label class="ctrl-label">Adoption ramp</label></div>
+        <div class="seg" id="rampMode">
+          <button type="button" class="seg-btn active" data-mode="auto">Automatic</button>
+          <button type="button" class="seg-btn" data-mode="manual">Manual</button>
+        </div>
+        <div class="ctrl-note" id="rampNote">Ramps at a typical fleet-refresh pace</div>
+      </div>
+
+      <!-- AUTO controls -->
+      <div id="autoControls">
+        <div class="ctrl">
+          <div class="ctrl-top"><label class="ctrl-label">Annual refresh / install rate</label><span class="ctrl-val" id="refreshVal">8.0%</span></div>
+          <input type="range" id="refreshSlider" min="2" max="25" step="0.5" value="8">
+          <div class="ctrl-ends"><span>2%</span><span>25%</span></div>
+          <div class="ctrl-note" id="refreshNote">Typical fleet refresh pace</div>
+        </div>
+      </div>
+
+      <!-- MANUAL controls -->
+      <div id="manualControls" style="display:none">
+        <div class="ctrl">
+          <div class="ctrl-top"><label class="ctrl-label">Rollout duration</label><span class="ctrl-val" id="durVal">8 yrs</span></div>
+          <input type="range" id="durSlider" min="1" max="20" step="1" value="8">
+          <div class="ctrl-ends"><span>1 yr</span><span>20 yrs</span></div>
+          <div class="ctrl-note">Years to reach full fleet</div>
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"><label class="ctrl-label">Ramp shape</label><span class="ctrl-val" id="shapeVal">Even</span></div>
+          <input type="range" id="shapeSlider" min="-100" max="100" step="10" value="0">
+          <div class="ctrl-ends"><span>Front-loaded</span><span>Back-loaded</span></div>
+          <div class="ctrl-note">Install faster early, evenly, or ramp up later</div>
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"><label class="ctrl-label" style="font-weight:600">Per-year installs</label><span class="ctrl-val" id="manualSum">—</span></div>
+          <div id="yearInputs" class="year-inputs"></div>
+          <div class="ctrl-note">Fine-tune any year — values update the curve live</div>
+        </div>
+      </div>
+
+      <div class="derived-box">
+        <div class="derived-row">Annual mileage / trailer: <strong id="dMiles">78,000 miles</strong></div>
+        <div class="derived-row">Improved fuel economy: <strong id="dMpg">9.2 mpg</strong><span class="pill" id="dMpgPill">+54%</span></div>
+        <div class="derived-row">Net savings / trailer / yr: <strong id="dPerTrailer">$31,438</strong></div>
+      </div>
+
+      <div class="src-note">
+        National average diesel price was $5.60 as of 5/18/2026 per the
+        <a href="https://www.eia.gov/petroleum/gasdiesel/" target="_blank" rel="noopener noreferrer">U.S. Energy Information Administration</a>.
+        CO₂ factor: 22.4 lb per gallon of diesel.
+      </div>
+    </div>
+
+    <!-- RIGHT: results -->
+    <div class="col results-column">
+      <div class="metrics-row">
+        <div class="metric metric--hl">
+          <div class="m-label">Fleet net annual savings</div>
+          <div class="m-value" id="m-annual">—</div>
+          <div class="m-sub" id="m-annual-sub">once fully deployed</div>
+        </div>
+        <div class="metric metric--divider">
+          <div class="m-label">Fuel displaced</div>
+          <div class="m-value" id="m-fuel">—</div>
+          <div class="m-sub">gallons/yr at full fleet</div>
+        </div>
+        <div class="metric metric--divider">
+          <div class="m-label">CO₂ reduced</div>
+          <div class="m-value" id="m-co2">—</div>
+          <div class="m-sub">tons/yr at full fleet</div>
+        </div>
+        <div class="metric metric--divider">
+          <div class="m-label">Lifetime savings</div>
+          <div class="m-value" id="m-life">—</div>
+          <div class="m-sub" id="m-life-sub">cumulative through 2050</div>
+        </div>
+      </div>
+
+      <!-- per-trailer economics, website-style comparison bars -->
+      <div class="panel">
+        <div class="panel-title">Per-trailer annual economics</div>
+        <div class="panel-cap">Baseline cost vs. cost with Range, at your inputs — fuel net of charging electricity, plus maintenance. Matches the per-trailer savings calculator.</div>
+        <div id="cbars"></div>
+        <div class="roi-strip">
+          <div class="roi-block">
+            <div class="roi-k">Net annual savings / trailer</div>
+            <div class="roi-v" id="roi-pt">—</div>
+          <div class="roi-block roi-right">
+            <div class="roi-k">Fleet return on investment</div>
+            <div class="roi-v" id="roi-mult">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- fleet ROI -->
+      <div class="panel">
+        <div class="panel-title">Fleet investment &amp; payback</div>
+        <div class="panel-cap" id="roi-cap">—</div>
+        <div class="roi-strip">
+          <div class="roi-block">
+            <div class="roi-k">Fleet capital (incl. replacements)</div>
+            <div class="roi-v" id="roi-capital">—</div>
+          </div>
+          <div class="roi-block roi-right">
+            <div class="roi-k">Simple payback</div>
+            <div class="roi-v" id="roi-payback">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- annual savings chart -->
+      <div class="chart-sec">
+        <div class="chart-h">Net annual fleet savings</div>
+        <div class="chart-cap">Ramp during rollout, then sustained once the fleet is fully deployed.</div>
+        <div class="legend">
+          <span class="leg"><span class="leg-dot" style="background:#758fa3"></span>Deployment period</span>
+          <span class="leg"><span class="leg-dot" style="background:#86e3a6"></span>Sustained fleet</span>
+        </div>
+        <div class="chart-wrap" style="height:230px"><canvas id="c-savings"></canvas></div>
+      </div>
+
+      <!-- cumulative chart -->
+      <div class="chart-sec">
+        <div class="chart-h">Cumulative net savings</div>
+        <div class="chart-cap">Total fuel dollars saved across the fleet over time.</div>
+        <div class="chart-wrap" style="height:190px"><canvas id="c-cumline"></canvas></div>
+      </div>
+
+      <!-- impact -->
+      <div class="impact-section">
+        <div class="impact-title">What that displacement looks like</div>
+        <div class="impact-cap">Cumulative CO₂ and diesel avoided through 2050, in real-world terms.</div>
+        <div class="impact-grid" id="impact-grid"></div>
+      </div>
+
+      <button class="toggle-btn" onclick="toggleTable('c-table',this)">Show year-by-year breakdown</button>
+      <div class="tbl-wrap" id="c-table"></div>
+
+      <div class="method-note" id="method-note"></div>
+
+      <p class="disclaimer">Per-trailer savings match Range's published calculator exactly — fuel net of charging electricity, plus maintenance. Fleet investment and ROI conservatively count every replacement kit over the horizon. Actual results vary with operations, duty cycle, climate, and utility rates. For reference only; not a guarantee.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   VERSION — bump this string on every new version.
+   Format: v<major> rev<minor>
+   ============================================================ */
+const VERSION = "v2 rev3";
+document.getElementById('versionBadge').textContent = VERSION;
+document.title = "Range Energy — Fleet Impact Calculator (" + VERSION + ")";
+
+/* ============================================================
+   PER-TRAILER ENGINE — ported verbatim from the published
+   calculator at calculator.range.energy (validated to the
+   dollar against the live tool's outputs).
+   Savings are NET of charging electricity and INCLUDE
+   maintenance, matching the published tool's "Net annual
+   savings" line to the dollar.
+   ============================================================ */
+const DAYS = 312;                  // published working days/year
+const M_E = 0.98, H_TRU = 0.9, G_TRU = 1.5;  // published constants
+const IMPROVE = 1.5384615384615383;          // improved mpg = baseline / 0.65
+const CO2_LB_PER_GAL = 22.4;       // published CO2 factor
+const LB_PER_TON = 2000;           // published uses SHORT tons
+const KIT_LIFE = 12;
+const ASP = 100000;                // $100k system cost (matches published payback)
+const MAX_YEAR = 2050;
+const FIRST_YEAR = 2027;
+
+function perTrailer(dailyMiles, diesel, elec, baseMPG, truHrs) {
+  const includeTRU = truHrs > 0;
+  const annualMiles = dailyMiles * DAYS;
+  const improvedMPG = baseMPG * IMPROVE;
+  const a = 8 * Math.min(truHrs, 8);
+  const sRange = includeTRU ? Math.min(300, 350 * (1 - a / 300)) : 300;
+  const elecMiles = Math.min(dailyMiles, sRange);
+  const galSavedDay = elecMiles / baseMPG - elecMiles / improvedMPG;
+  const f = 0.75 * elec / M_E;
+  const v = 8 * elec / M_E;
+
+  // tractor
+  const baseTractorFuel = annualMiles / baseMPG * diesel;
+  const grossTractor    = galSavedDay * diesel * DAYS;
+  const tractorElec     = includeTRU
+        ? Math.min((300 - v * Math.min(truHrs, 8)) * elec, elecMiles * f) * DAYS
+        : Math.min(300 * elec, elecMiles * f) * DAYS;
+  const netTractorFuel  = grossTractor - tractorElec;          // NET
+  const wrTractorFuel   = baseTractorFuel - netTractorFuel;
+
+  // TRU
+  const baseTruFuel = H_TRU * truHrs * DAYS * diesel;
+  const truElec     = v * truHrs * DAYS;
+  const netTruFuel  = baseTruFuel - truElec;                    // NET
+  const wrTruFuel   = truElec;
+
+  // maintenance (display only, NOT in headline savings)
+  const baseTractorMaint = Math.max(6000 * dailyMiles / 250, 2000);
+  const wrTractorMaint   = baseTractorMaint - (0.02 * dailyMiles * DAYS) + 200;
+  const saveTractorMaint = baseTractorMaint - wrTractorMaint;
+  const baseTruMaint = G_TRU * truHrs * DAYS;
+  const saveTruMaint = (G_TRU - 0.5) * truHrs * DAYS * 0.35;
+  const wrTruMaint   = baseTruMaint - saveTruMaint;
+
+  // gallons displaced
+  const tractorGal = galSavedDay * DAYS;
+  const truGal     = H_TRU * truHrs * DAYS;
+  const totalGal   = tractorGal + (includeTRU ? truGal : 0);
+  const co2Tons    = totalGal * CO2_LB_PER_GAL / LB_PER_TON;   // short tons
+
+  const netFuelSavings = netTractorFuel + (includeTRU ? netTruFuel : 0);
+  const maintSavings   = saveTractorMaint + (includeTRU ? saveTruMaint : 0);
+  const netTotalSavings = netFuelSavings + maintSavings;   // matches website "Net annual savings"
+
+  return {
+    annualMiles, improvedMPG, includeTRU,
+    tractorGal, truGal, totalGal, co2Tons,
+    baseTractorFuel, wrTractorFuel, netTractorFuel,
+    baseTruFuel, wrTruFuel, netTruFuel,
+    baseTractorMaint, wrTractorMaint, saveTractorMaint,
+    baseTruMaint, wrTruMaint, saveTruMaint,
+    netFuelSavings, maintSavings, netTotalSavings
+  };
+}
+
+/* ---------- fleet cohort model ---------- */
+// Build the initial per-year install schedule (array of {y, u}) for AUTO mode.
+function autoSchedule(total, refreshRate) {
+  let annualDeploy = Math.max(1, Math.round(total * refreshRate / 100));
+  // Ensure the rollout can finish within the window (pilot year + full years to MAX_YEAR).
+  const yearsAvail = MAX_YEAR - FIRST_YEAR;        // years after the pilot year
+  const minPace = Math.ceil(total / Math.max(1, yearsAvail));
+  if (annualDeploy < minPace) annualDeploy = minPace;
+  const sched = [];
+  let deployed = 0, yr = FIRST_YEAR;
+  const firstYr = Math.max(1, Math.round(annualDeploy * 0.2)); // pilot year
+  if (deployed < total && yr <= MAX_YEAR) {
+    const u = Math.min(firstYr, total - deployed);
+    sched.push({y: yr, u}); deployed += u; yr++;
+  }
+  while (deployed < total && yr <= MAX_YEAR) {
+    const u = Math.min(annualDeploy, total - deployed);
+    sched.push({y: yr, u}); deployed += u; yr++;
+  }
+  return sched;
+}
+
+// Build a MANUAL schedule from a duration (years) and a shape (-100 front .. 0 even .. +100 back).
+// Returns integer installs per year that sum exactly to total.
+function shapedSchedule(total, years, shape) {
+  years = Math.max(1, Math.min(20, Math.round(years)));
+  const raw = [];
+  if (shape === 0) {
+    for (let i = 0; i < years; i++) raw.push(1);          // truly even
+  } else {
+    // exponent k: <1 front-loaded, >1 back-loaded; use endpoints so the tilt is visible
+    const k = Math.pow(3, shape / 100);                   // -100 -> 1/3, +100 -> 3
+    for (let i = 0; i < years; i++) {
+      const x = (i + 1) / years;                          // 1/n .. 1
+      raw.push(Math.pow(x, k));
+    }
+  }
+  const sum = raw.reduce((a,b)=>a+b, 0);
+  const exact = raw.map(w => w / sum * total);
+  const floor = exact.map(Math.floor);
+  let rem = total - floor.reduce((a,b)=>a+b,0);
+  const order = exact.map((v,i)=>({i, frac:v-Math.floor(v)})).sort((a,b)=>b.frac-a.frac);
+  for (let j=0; j<order.length && rem>0; j++){ floor[order[j].i]++; rem--; }
+  const sched = [];
+  for (let i=0; i<years; i++){
+    const yr = FIRST_YEAR + i;
+    if (yr > MAX_YEAR) break;
+    if (floor[i] > 0) sched.push({y: yr, u: floor[i]});
+  }
+  return sched;
+}
+
+// Expand an initial install schedule into all cohorts including KIT_LIFE replacements.
+function expandCohorts(initialSchedule) {
+  const cohorts = initialSchedule.map(c => ({...c}));
+  for (const c of initialSchedule) {
+    let rep = c.y + KIT_LIFE;
+    while (rep <= MAX_YEAR) { cohorts.push({y: rep, u: c.u}); rep += KIT_LIFE; }
+  }
+  return cohorts;
+}
+
+function buildModel(cohorts, pt) {
+  if (!cohorts.length) return {rows:[], firstY:FIRST_YEAR, lastY:FIRST_YEAR, totalGal:0, totalCO2:0, totalSav:0, peakSav:0, peakSavY:FIRST_YEAR};
+  const firstY = Math.min(...cohorts.map(c => c.y));
+  const lastY  = Math.min(MAX_YEAR, Math.max(...cohorts.map(c => c.y)) + KIT_LIFE - 1);
+  const rows = [];
+  for (let y = firstY; y <= lastY; y++) {
+    const active = cohorts.filter(c => y >= c.y && y < c.y + KIT_LIFE).reduce((s,c)=>s+c.u, 0);
+    const tot     = active * pt.totalGal;
+    const co2     = active * pt.co2Tons;
+    const savings = active * pt.netTotalSavings;    // fuel + maintenance (matches website)
+    const trac    = active * pt.tractorGal;
+    const tru     = active * pt.truGal;
+    rows.push({y, active, trac, tru, tot, co2, savings});
+  }
+  let cg=0, cs=0, cc=0;
+  rows.forEach(r => { cg+=r.tot; cs+=r.savings; cc+=r.co2; r.cumSav=cs; });
+  const peak = rows.reduce((a,r)=> r.savings>a.savings ? r : a, rows[0]);
+  return {rows, firstY, lastY, totalGal:cg, totalCO2:cc, totalSav:cs, peakSav:peak.savings, peakSavY:peak.y};
+}
+
+/* ---------- formatters ---------- */
+const comma = n => Math.round(n).toLocaleString();
+const fmt$  = n => (n<0?'-$':'$') + Math.round(Math.abs(n)).toLocaleString();
+const fmtBM$ = n => { const a=Math.abs(n);
+  if (a>=1e9) return (n/1e9).toFixed(2)+'B'; if (a>=1e6) return (n/1e6).toFixed(1)+'M';
+  return Math.round(n).toLocaleString(); };
+const fmtSignB$ = n => '$'+fmtBM$(n);
+const fmtGal = n => { const a=Math.abs(n);
+  if (a>=1e9) return (n/1e9).toFixed(2)+'B'; if (a>=1e6) return (n/1e6).toFixed(1)+'M';
+  if (a>=1e3) return (n/1e3).toFixed(0)+'K'; return Math.round(n).toLocaleString(); };
+function fmtStat(n){ const a=Math.abs(n);
+  if (a>=1e9) return (n/1e9).toFixed(1)+'B'; if (a>=1e6) return (n/1e6).toFixed(1)+'M';
+  if (a>=1e3) return (n/1e3).toFixed(0)+'K'; return Math.round(n).toLocaleString(); }
+
+/* ---------- renderers ---------- */
+let charts = {};
+function dc(id){ if(charts[id]){charts[id].destroy();delete charts[id];} }
+
+function cbar(label, base, range, max){
+  const save = base - range;
+  const pct = base>0 ? save/base*100 : 0;
+  const badge = save>0 ? `<span class="cbar-badge">Save ${fmt$(save)} (${pct.toFixed(0)}%)</span>` : '';
+  return `<div class="cbar">
+    <div class="cbar-head"><div class="cbar-label">${label}</div>${badge}</div>
+    <div class="cbar-line"><span>Baseline</span><span class="v">${fmt$(base)}</span></div>
+    <div class="track base"><div class="fill-base" style="width:${Math.max(0,base/max*100)}%"></div></div>
+    <div class="track range"><div class="fill-range" style="width:${Math.max(0,range/max*100)}%"></div></div>
+    <div class="cbar-line"><span>With Range Energy</span><span class="v">${fmt$(range)}</span></div>
+  </div>`;
+}
+
+function renderPerTrailer(pt){
+  const maxT = Math.max(pt.baseTractorFuel, 1e5);
+  let h = cbar('Tractor fuel', pt.baseTractorFuel, pt.wrTractorFuel, maxT);
+  h += cbar('Tractor &amp; trailer maintenance', pt.baseTractorMaint, pt.wrTractorMaint, Math.max(pt.baseTractorMaint, 6000));
+  if (pt.includeTRU){
+    const maxU = Math.max(pt.baseTruFuel, 2.5e4);
+    h += cbar('TRU fuel vs electricity', pt.baseTruFuel, pt.wrTruFuel, maxU);
+    h += cbar('TRU maintenance', pt.baseTruMaint, pt.wrTruMaint, Math.max(pt.baseTruMaint, 6000));
+  }
+  document.getElementById('cbars').innerHTML = h;
+  document.getElementById('roi-pt').textContent = fmt$(pt.netTotalSavings);
+}
+
+function renderMetrics(pt, model){
+  const active = model.rows.length ? Math.max(...model.rows.map(r=>r.active)) : 0;
+  document.getElementById('m-annual').textContent = fmtSignB$(active * pt.netTotalSavings);
+  document.getElementById('m-fuel').textContent   = fmtGal(active * pt.totalGal)+' gal';
+  document.getElementById('m-co2').textContent    = fmtStat(active * pt.co2Tons)+' tons';
+  document.getElementById('m-life').textContent   = fmtSignB$(model.totalSav);
+  document.getElementById('m-annual-sub').textContent = comma(active)+' trailers, fully deployed';
+  document.getElementById('m-life-sub').textContent = `cumulative ${model.firstY}–${MAX_YEAR}`;
+}
+
+function renderROI(totalUnits, pt, model, cohorts){
+  const totalKits = cohorts.reduce((s,c)=>s+c.u,0);
+  const capital = totalKits * ASP;          // includes replacement kits — conservative
+  const peakAnnual = model.peakSav;
+  const payback = peakAnnual>0 ? (totalUnits*ASP)/peakAnnual : Infinity;  // first-gen capital / annual
+  const ratio = capital>0 ? model.totalSav / capital : 0;
+
+  document.getElementById('roi-mult').textContent = '~'+ratio.toFixed(1)+'×';
+  document.getElementById('roi-capital').textContent = fmtSignB$(capital);
+  document.getElementById('roi-payback').textContent = isFinite(payback) ? payback.toFixed(1)+' yrs' : '—';
+  document.getElementById('roi-cap').textContent =
+    `${comma(totalUnits)} trailers at ${fmt$(ASP)} each; ${comma(totalKits)} total installs through ${MAX_YEAR} including ${KIT_LIFE}-yr replacements.`;
+}
+
+function renderImpact(model){
+  const gal = model.totalGal, co2 = model.totalCO2; // co2 in short tons
+  // EPA equivalency factors are defined in METRIC tons; convert from our short-ton basis.
+  const T = co2 * 0.90718474;
+  const stats = [
+    {icon:'🚗', val:fmtStat(T/4.6),         lbl:'gas cars taken off\nthe road for a year'},
+    {icon:'🌳', val:fmtStat(T/0.060),       lbl:'tree seedlings grown\nfor 10 years'},
+    {icon:'🌲', val:fmtStat(T/0.84),        lbl:'acres of US forest\nabsorbing carbon for a year'},
+    {icon:'🏠', val:fmtStat(T/7.97),        lbl:'average US homes powered\nfor a full year'},
+    {icon:'🛢️', val:fmtStat(gal/42),       lbl:'barrels of crude oil\nnever refined or burned'},
+    {icon:'⛽', val:fmtStat(gal),           lbl:'gallons of diesel\ndisplaced entirely'},
+  ];
+  document.getElementById('impact-grid').innerHTML = stats.map(s=>`
+    <div class="impact-card">
+      <div class="impact-icon">${s.icon}</div>
+      <div class="impact-val">${s.val}</div>
+      <div class="impact-lbl">${s.lbl.replace(/\n/g,'<br>')}</div>
+    </div>`).join('');
+}
+
+function renderSavingsBar(model){
+  if (typeof Chart === 'undefined') return;
+  dc('c-savings');
+  charts['c-savings'] = new Chart(document.getElementById('c-savings'), {
+    type:'bar',
+    data:{labels:model.rows.map(r=>r.y), datasets:[
+      {label:'Deployment', data:model.rows.map(r=>r.y<=model.firstY+20?+(r.savings/1e9).toFixed(4):0), backgroundColor:'#758fa3', stack:'a'},
+      {label:'Sustained',  data:model.rows.map(r=>r.y>model.firstY+20?+(r.savings/1e9).toFixed(4):0), backgroundColor:'#86e3a6', stack:'a'}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+ (c.raw>=1?c.raw.toFixed(2)+'B':(c.raw*1000).toFixed(0)+'M')}}},
+      scales:{x:{stacked:true,ticks:{color:'#969696',font:{size:9},maxRotation:45,autoSkip:true},grid:{display:false}},
+        y:{stacked:true,ticks:{callback:v=>'$'+v+'B',color:'#969696',font:{size:9}},grid:{color:'rgba(0,0,0,0.05)'}}}}
+  });
+}
+
+function renderCumLine(model){
+  if (typeof Chart === 'undefined') return;
+  dc('c-cumline');
+  charts['c-cumline'] = new Chart(document.getElementById('c-cumline'), {
+    type:'line',
+    data:{labels:model.rows.map(r=>r.y), datasets:[{
+      data:model.rows.map(r=>+(r.cumSav/1e9).toFixed(4)),
+      borderColor:'#758fa3', backgroundColor:'rgba(117,143,163,0.10)',
+      fill:true, tension:0.35, pointRadius:0, borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+(c.raw>=1?c.raw.toFixed(2)+'B':(c.raw*1000).toFixed(0)+'M')}}},
+      scales:{x:{ticks:{color:'#969696',font:{size:9},maxRotation:45,autoSkip:true},grid:{display:false}},
+        y:{ticks:{callback:v=>'$'+v+'B',color:'#969696',font:{size:9}},grid:{color:'rgba(0,0,0,0.05)'}}}}
+  });
+}
+
+function renderTable(model, cohorts){
+  const cMap = {}; cohorts.forEach(c=>{cMap[c.y]=(cMap[c.y]||0)+c.u;});
+  let h = `<table><tr>
+    <th>Year</th><th>New kits</th><th>Active kits</th>
+    <th>Tractor gal</th><th>TRU gal</th><th>Total gal</th>
+    <th>Net savings</th><th>Cumulative</th><th>CO₂ tons</th></tr>`;
+  model.rows.forEach(r=>{
+    const nu = cMap[r.y] ? cMap[r.y].toLocaleString() : '—';
+    h += `<tr><td>${r.y}</td><td>${nu}</td><td>${r.active.toLocaleString()}</td>
+      <td>${comma(r.trac)}</td><td>${comma(r.tru)}</td><td>${comma(r.tot)}</td>
+      <td style="color:#1d4ed8">${fmt$(r.savings)}</td>
+      <td style="color:#21543b"><strong>${fmt$(r.cumSav)}</strong></td>
+      <td>${comma(r.co2)}</td></tr>`;
+  });
+  const t = model.rows.reduce((a,r)=>({tot:a.tot+r.tot,co2:a.co2+r.co2}),{tot:0,co2:0});
+  const finalCum = model.rows.length ? model.rows[model.rows.length-1].cumSav : 0;
+  h += `<tr class="total-row"><td colspan="5">Total through ${MAX_YEAR}</td>
+    <td>${comma(t.tot)}</td>
+    <td style="color:#1d4ed8">${fmtSignB$(model.totalSav)}</td>
+    <td style="color:#21543b">${fmtSignB$(finalCum)}</td>
+    <td>${comma(t.co2)}</td></tr></table>`;
+  document.getElementById('c-table').innerHTML = h;
+}
+
+function renderMethod(pt){
+  document.getElementById('method-note').innerHTML =
+    `<b>How these numbers are built.</b> Per-trailer figures use the exact formulas from `+
+    `Range's published savings calculator (improved economy = baseline ÷ 0.65, 312 working days/yr, `+
+    `22.4 lb CO₂/gal). Savings are <b>net of charging electricity</b> and <b>include maintenance</b>, `+
+    `so each trailer matches the per-trailer calculator to the dollar — `+
+    `${fmt$(pt.netFuelSavings)} fuel + ${fmt$(pt.maintSavings)} maintenance = `+
+    `<b>${fmt$(pt.netTotalSavings)}/trailer/yr</b>, displacing ${comma(pt.totalGal)} gal/yr. `+
+    `Fleet totals simply scale this by the number of active trailers each year.`;
+}
+
+/* ---------- ramp state ---------- */
+let rampMode = 'auto';          // 'auto' | 'manual'
+let manualSched = null;         // array of {y,u} when user has edited; rebuilt from sliders otherwise
+let manualDirty = false;        // true once the user hand-edits a year (stops auto-reshaping)
+
+function currentTotal(){ return +document.getElementById('deploySlider').value; }
+
+// Build year-input boxes from a schedule
+function renderYearInputs(sched){
+  const total = currentTotal();
+  const wrap = document.getElementById('yearInputs');
+  let h = '';
+  sched.forEach(c=>{
+    h += `<div class="yi"><label>${c.y}</label>`+
+         `<input type="number" min="0" step="10" value="${c.u}" data-year="${c.y}"></div>`;
+  });
+  wrap.innerHTML = h;
+  wrap.querySelectorAll('input').forEach(inp=>{
+    inp.addEventListener('input', ()=>{
+      manualDirty = true;
+      manualSched = [...wrap.querySelectorAll('input')].map(i=>({
+        y:+i.dataset.year, u:Math.max(0, Math.round(+i.value||0))
+      })).filter(c=>c.u>0);
+      render();
+    });
+  });
+  const sum = sched.reduce((a,c)=>a+c.u,0);
+  const sumEl = document.getElementById('manualSum');
+  sumEl.textContent = comma(sum)+' / '+comma(total);
+  sumEl.style.color = sum===total ? '#21543b' : '#d1624b';
+}
+
+/* ---------- main ---------- */
+function render(){
+  const price = +document.getElementById('priceSlider').value;
+  const elec  = +document.getElementById('elecSlider').value;
+  const miles = +document.getElementById('milesSlider').value;
+  const mpg   = +document.getElementById('mpgSlider').value;
+  const tru   = +document.getElementById('truSlider').value;
+  const units = +document.getElementById('deploySlider').value;
+  const refresh = +document.getElementById('refreshSlider').value;
+  const dur   = +document.getElementById('durSlider').value;
+  const shape = +document.getElementById('shapeSlider').value;
+
+  document.getElementById('priceVal').textContent = '$'+price.toFixed(2)+'/gal';
+  document.getElementById('elecVal').textContent  = '$'+elec.toFixed(2)+'/kWh';
+  document.getElementById('milesVal').textContent = miles+' mi';
+  document.getElementById('mpgVal').textContent   = mpg.toFixed(1)+' mpg';
+  document.getElementById('truVal').textContent   = tru===0?'None':tru+' hrs/day';
+  document.getElementById('deployVal').textContent= units.toLocaleString();
+  document.getElementById('refreshVal').textContent = refresh.toFixed(1)+'%';
+  document.getElementById('durVal').textContent = dur+(dur===1?' yr':' yrs');
+  document.getElementById('shapeVal').textContent =
+    shape<=-60?'Front-loaded':shape<=-20?'Slightly front':shape<20?'Even':shape<60?'Slightly back':'Back-loaded';
+
+  document.getElementById('truNote').textContent = tru===0 ? 'Dry-van fleet — no reefer' :
+    (tru>=18?'Heavy reefer duty cycle':'Refrigerated fleet — reefer runs '+tru+' h/day');
+  document.getElementById('deployNote').textContent =
+    units<=100?'Pilot deployment':units<=2000?'Small deployment':units>=50000?'Large multi-fleet rollout':'Custom deployment';
+  document.getElementById('refreshNote').textContent =
+    refresh<=4?'Slow replacement cycle':refresh>=18?'Aggressive refresh':'Typical fleet refresh pace';
+  document.getElementById('rampNote').textContent = rampMode==='auto'
+    ? 'Ramps at a steady fleet-refresh pace'
+    : 'You set the rollout shape and per-year installs';
+
+  const pt = perTrailer(miles, price, elec, mpg, tru);
+
+  document.getElementById('dMiles').textContent = comma(pt.annualMiles)+' miles';
+  document.getElementById('dMpg').textContent   = pt.improvedMPG.toFixed(1)+' mpg';
+  document.getElementById('dMpgPill').textContent = '+'+((pt.improvedMPG/mpg-1)*100).toFixed(0)+'%';
+  document.getElementById('dPerTrailer').textContent = fmt$(pt.netTotalSavings);
+
+  // --- choose the initial install schedule based on mode ---
+  let initialSched;
+  if (rampMode === 'auto') {
+    initialSched = autoSchedule(units, refresh);
+  } else {
+    if (!manualDirty) {
+      initialSched = shapedSchedule(units, dur, shape);
+      manualSched = initialSched.map(c=>({...c}));
+      renderYearInputs(manualSched);
+    } else {
+      initialSched = manualSched && manualSched.length ? manualSched : shapedSchedule(units, dur, shape);
+      // keep the sum readout fresh without rebuilding inputs (preserves focus)
+      const sum = initialSched.reduce((a,c)=>a+c.u,0);
+      const sumEl = document.getElementById('manualSum');
+      sumEl.textContent = comma(sum)+' / '+comma(units);
+      sumEl.style.color = sum===units ? '#21543b' : '#d1624b';
+    }
+  }
+
+  const cohorts = expandCohorts(initialSched);
+  const model   = buildModel(cohorts, pt);
+
+  renderMetrics(pt, model);
+  renderPerTrailer(pt);
+  renderROI(units, pt, model, cohorts);
+  renderSavingsBar(model);
+  renderCumLine(model);
+  renderImpact(model);
+  renderTable(model, cohorts);
+  renderMethod(pt);
+}
+
+function toggleTable(id, btn){
+  const el = document.getElementById(id);
+  const show = el.style.display==='none' || !el.style.display;
+  el.style.display = show?'block':'none';
+  btn.textContent = show?'Hide year-by-year breakdown':'Show year-by-year breakdown';
+}
+
+/* ---------- ramp mode toggle ---------- */
+document.querySelectorAll('#rampMode .seg-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    rampMode = btn.dataset.mode;
+    document.querySelectorAll('#rampMode .seg-btn').forEach(b=>b.classList.toggle('active', b===btn));
+    document.getElementById('autoControls').style.display   = rampMode==='auto'   ? 'block':'none';
+    document.getElementById('manualControls').style.display = rampMode==='manual' ? 'block':'none';
+    if (rampMode==='manual') manualDirty = false;  // reseed from sliders on entry
+    render();
+  });
+});
+
+// duration / shape sliders reseed the manual schedule (clear hand edits)
+['dur','shape'].forEach(id=>{
+  document.getElementById(id+'Slider').addEventListener('input', ()=>{ manualDirty=false; render(); });
+});
+// deploy change in manual mode also reseeds
+document.getElementById('deploySlider').addEventListener('input', ()=>{ if(rampMode==='manual') manualDirty=false; });
+
+['price','elec','miles','mpg','tru','deploy','refresh'].forEach(id=>{
+  document.getElementById(id+'Slider').addEventListener('input', render);
+});
+render();
+</script>
+</body>
+</html>
